@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SatelliteAI — Disaster Damage Assessment</title>
+  <meta name="description" content="AI-powered satellite imagery analysis: flood, earthquake, wildfire detection with geo-tagged rescue priority maps." />
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ══ NAVBAR ══════════════════════════════════════════════════════════════════ -->
+<nav class="nav">
+  <div class="nav-brand">
+    <div class="nav-icon"><i class="fa-solid fa-satellite"></i></div>
+    <div>
+      <span class="nav-title">SatelliteAI</span>
+      <span class="nav-sub">Disaster Assessment System</span>
+    </div>
+  </div>
+
+  <div class="nav-center">
+    <!-- Disaster type quick-pick -->
+    <div class="disaster-tabs" id="disasterTabs">
+      <button class="dtab active" data-type="flood"      onclick="selectDisaster('flood')">
+        <i class="fa-solid fa-water"></i> Flood
+      </button>
+      <button class="dtab" data-type="earthquake" onclick="selectDisaster('earthquake')">
+        <i class="fa-solid fa-house-crack"></i> Earthquake
+      </button>
+      <button class="dtab" data-type="wildfire"   onclick="selectDisaster('wildfire')">
+        <i class="fa-solid fa-fire"></i> Wildfire
+      </button>
+      <button class="dtab" data-type="cyclone"    onclick="selectDisaster('cyclone')">
+        <i class="fa-solid fa-wind"></i> Cyclone
+      </button>
+    </div>
+  </div>
+
+  <div class="nav-right">
+    <div class="status-pill" id="statusPill">
+      <span class="status-dot idle" id="statusDot"></span>
+      <span id="statusText">Ready</span>
+    </div>
+    <button class="btn btn-ghost" onclick="runLiveNASA()" id="nasaBtn" style="color:#f97316;background:#f9731615;border-color:#f9731630;">
+      <i class="fa-solid fa-satellite"></i> Live Global (NASA+USGS+GDACS)
+    </button>
+    <button class="btn btn-ghost" onclick="runSampleDemo()" id="demoBtn">
+      <i class="fa-solid fa-flask-vial"></i> Demo
+    </button>
+    <button class="btn btn-primary" onclick="triggerUpload()">
+      <i class="fa-solid fa-satellite-dish"></i> Upload Image
+    </button>
+    <input type="file" id="fileInput" accept=".png,.jpg,.jpeg,.tif,.tiff" hidden onchange="handleFileSelect(event)" />
+  </div>
+</nav>
+
+<!-- ══ LAYOUT ══════════════════════════════════════════════════════════════════ -->
+<div class="layout">
+
+  <!-- ── LEFT PANEL ──────────────────────────────────────────────────────────── -->
+  <aside class="panel panel-left">
+
+    <!-- Upload -->
+    <div class="card">
+      <div class="card-hdr"><i class="fa-solid fa-cloud-arrow-up"></i> Ingest Imagery</div>
+      <div class="upload-zone" id="uploadZone"
+           ondragover="event.preventDefault();this.classList.add('drag-over')"
+           ondragleave="this.classList.remove('drag-over')"
+           ondrop="handleFileDrop(event)">
+        <div class="upload-anim"><i class="fa-solid fa-earth-americas"></i></div>
+        <p class="up-title">Drop Satellite Image</p>
+        <p class="up-sub">Sentinel-2 · Landsat · GeoTIFF · PNG · JPEG</p>
+        <button class="btn btn-outline sm" onclick="triggerUpload()">
+          <i class="fa-solid fa-folder-open"></i> Browse
+        </button>
+      </div>
+    </div>
+
+    <!-- Config -->
+    <div class="card">
+      <div class="card-hdr"><i class="fa-solid fa-sliders"></i> Analysis Config</div>
+
+      <div class="form-row">
+        <label>Grid Zones</label>
+        <select id="gridSize" class="fld">
+          <option value="3">3×3 — 9 zones</option>
+          <option value="4" selected>4×4 — 16 zones</option>
+          <option value="5">5×5 — 25 zones</option>
+        </select>
+      </div>
+
+      <div class="form-row">
+        <label>Region Preset</label>
+        <select id="regionPreset" class="fld" onchange="applyPreset(this.value)">
+          <option value="kerala">Kerala, India (Flood)</option>
+          <option value="turkey">Turkey (Earthquake)</option>
+          <option value="myanmar">Myanmar (Cyclone)</option>
+          <option value="california">California (Wildfire)</option>
+          <option value="custom">Custom</option>
+        </select>
+      </div>
+
+      <div class="coord-grid">
+        <div class="coord-item"><label>Min Lat</label><input type="number" id="minLat" value="8.17"  step="0.01" class="fld" /></div>
+        <div class="coord-item"><label>Max Lat</label><input type="number" id="maxLat" value="12.79" step="0.01" class="fld" /></div>
+        <div class="coord-item"><label>Min Lon</label><input type="number" id="minLon" value="74.85" step="0.01" class="fld" /></div>
+        <div class="coord-item"><label>Max Lon</label><input type="number" id="maxLon" value="77.37" step="0.01" class="fld" /></div>
+      </div>
+
+      <button class="btn btn-primary full mt" id="analyzeBtn" onclick="runWithCurrentFile()">
+        <i class="fa-solid fa-play"></i> Analyze
+      </button>
+    </div>
+
+    <!-- Severity card (shown after analysis) -->
+    <div class="card severity-card hidden" id="severityCard">
+      <div class="card-hdr"><i class="fa-solid fa-triangle-exclamation"></i> Overall Severity</div>
+      <div class="sev-top">
+        <div class="sev-badge" id="sevBadge">—</div>
+        <div class="sev-score" id="sevScore">—</div>
+      </div>
+      <div class="sev-disaster" id="sevDisaster"></div>
+      <div id="severityBars"></div>
+    </div>
+
+    <!-- Legend -->
+    <div class="card">
+      <div class="card-hdr"><i class="fa-solid fa-layer-group"></i> Classification Legend</div>
+      <div class="legend-list" id="legendList">
+        <div class="leg-row" data-cls="1" onclick="toggleClass(1)">
+          <div class="leg-dot" style="background:#1e90ff;box-shadow:0 0 6px #1e90ff80"></div>
+          <span>Flood / Water</span>
+          <span class="leg-pct" id="lpct1">—</span>
+          <i class="fa-solid fa-eye leg-eye" id="leye1"></i>
+        </div>
+        <div class="leg-row" data-cls="2" onclick="toggleClass(2)">
+          <div class="leg-dot" style="background:#dc2626;box-shadow:0 0 6px #dc262680"></div>
+          <span>Structural Damage</span>
+          <span class="leg-pct" id="lpct2">—</span>
+          <i class="fa-solid fa-eye leg-eye" id="leye2"></i>
+        </div>
+        <div class="leg-row" data-cls="3" onclick="toggleClass(3)">
+          <div class="leg-dot" style="background:#f97316;box-shadow:0 0 6px #f9731680"></div>
+          <span>Road Blockage</span>
+          <span class="leg-pct" id="lpct3">—</span>
+          <i class="fa-solid fa-eye leg-eye" id="leye3"></i>
+        </div>
+        <div class="leg-row" data-cls="4" onclick="toggleClass(4)">
+          <div class="leg-dot" style="background:#ef501e;box-shadow:0 0 6px #ef501e80"></div>
+          <span>Wildfire / Burn</span>
+          <span class="leg-pct" id="lpct4">—</span>
+          <i class="fa-solid fa-eye leg-eye" id="leye4"></i>
+        </div>
+        <div class="leg-row no-click">
+          <div class="leg-dot" style="background:#374151;border:1px solid #4b5563"></div>
+          <span>Background</span>
+          <span class="leg-pct" id="lpct0">—</span>
+          <i class="fa-solid fa-eye leg-eye" style="opacity:.3"></i>
+        </div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── MAP CENTER ───────────────────────────────────────────────────────────── -->
+  <main class="map-wrap">
+    <div id="map"></div>
+
+    <!-- Basemap toggle -->
+    <div class="map-bar top-bar">
+      <div class="toggle-grp">
+        <button class="tgl active" id="tglSat"     onclick="setBase('sat')"><i class="fa-solid fa-satellite"></i> Satellite</button>
+        <button class="tgl"        id="tglStreet"  onclick="setBase('street')"><i class="fa-solid fa-map"></i> Street</button>
+        <button class="tgl"        id="tglOverlay" onclick="setBase('overlay')"><i class="fa-solid fa-layer-group"></i> Overlay</button>
+      </div>
+      <!-- Opacity slider (only shown in overlay mode) -->
+      <div class="opacity-ctrl hidden" id="opacityCtrl">
+        <i class="fa-solid fa-circle-half-stroke"></i>
+        <input type="range" id="overlayOpacity" min="10" max="95" value="55"
+               oninput="setOverlayOpacity(this.value)" />
+        <span id="opacityVal">55%</span>
+      </div>
+    </div>
+
+    <!-- Processing overlay -->
+    <div class="proc-overlay hidden" id="procOverlay">
+      <div class="proc-card">
+        <div class="proc-ring"></div>
+        <div class="proc-title" id="procTitle">Analyzing…</div>
+        <div class="proc-steps" id="procSteps">
+          <div class="pstep active" id="ps1"><i class="fa-solid fa-arrow-up-from-bracket"></i> Loading image</div>
+          <div class="pstep" id="ps2"><i class="fa-solid fa-scissors"></i> Tiling 256x256</div>
+          <div class="pstep" id="ps3"><i class="fa-solid fa-brain"></i> Running model</div>
+          <div class="pstep" id="ps4"><i class="fa-solid fa-wand-magic-sparkles"></i> Postprocessing</div>
+          <div class="pstep" id="ps5"><i class="fa-solid fa-map-pin"></i> Building GeoJSON</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Empty state -->
+    <div class="map-empty" id="mapEmpty">
+      <div class="empty-inner">
+        <div class="empty-icon"><i class="fa-solid fa-satellite-dish"></i></div>
+        <h2>No Imagery Loaded</h2>
+        <p>Select a disaster type above, then upload an image or run the demo</p>
+        <div class="empty-btns">
+          <button class="btn btn-primary lg" onclick="runSampleDemo()"><i class="fa-solid fa-play"></i> Run Demo</button>
+          <button class="btn btn-ghost lg"   onclick="triggerUpload()"><i class="fa-solid fa-upload"></i> Upload Image</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Stats bar (bottom of map) -->
+    <div class="stats-bar hidden" id="statsBar">
+      <div class="stat-item">
+        <i class="fa-solid fa-droplet" style="color:#1e90ff"></i>
+        <span id="stWater">—</span><label>Water</label>
+      </div>
+      <div class="stat-item">
+        <i class="fa-solid fa-house-crack" style="color:#dc2626"></i>
+        <span id="stDamage">—</span><label>Damage</label>
+      </div>
+      <div class="stat-item">
+        <i class="fa-solid fa-fire" style="color:#ef501e"></i>
+        <span id="stFire">—</span><label>Fire</label>
+      </div>
+      <div class="stat-item">
+        <i class="fa-solid fa-leaf" style="color:#22c55e"></i>
+        <span id="stVeg">—</span><label>Vegetation</label>
+      </div>
+      <div class="stat-item">
+        <i class="fa-solid fa-stopwatch" style="color:#a78bfa"></i>
+        <span id="stTime">—</span><label>Inference</label>
+      </div>
+      <div class="stat-item">
+        <i class="fa-solid fa-expand" style="color:#60a5fa"></i>
+        <span id="stDims">—</span><label>Image Size</label>
+      </div>
+    </div>
+  </main>
+
+  <!-- ── RIGHT PANEL ──────────────────────────────────────────────────────────── -->
+  <aside class="panel panel-right">
+
+    <!-- Rescue priority list -->
+    <div class="card flex-card">
+      <div class="card-hdr">
+        <i class="fa-solid fa-ranking-star"></i> Rescue Priority
+        <span class="badge" id="zoneBadge">0 zones</span>
+      </div>
+      <div id="priorityList" class="priority-list">
+        <div class="empty-list"><i class="fa-solid fa-circle-info"></i><p>Run analysis to see priorities</p></div>
+      </div>
+    </div>
+
+    <!-- Zone detail (shown on click) -->
+    <div class="card hidden" id="zoneDetailCard">
+      <div class="card-hdr">
+        <i class="fa-solid fa-map-location-dot"></i> Zone Detail
+        <button class="close-btn" onclick="closeZoneDetail()"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="zoneDetailBody"></div>
+    </div>
+
+    <!-- Export -->
+    <div class="card hidden" id="exportCard">
+      <div class="card-hdr"><i class="fa-solid fa-download"></i> Export</div>
+      <div class="export-btns">
+        <button class="btn btn-dl" onclick="dlGeoJSON()"><i class="fa-solid fa-map"></i> GeoJSON Zones</button>
+        <button class="btn btn-dl" onclick="dlMask()"><i class="fa-solid fa-image"></i> Segmentation Mask</button>
+        <button class="btn btn-dl" onclick="dlReport()"><i class="fa-solid fa-file-lines"></i> Priority Report</button>
+      </div>
+    </div>
+
+  </aside>
+</div>
+
+<!-- Toasts -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,134 @@
+# SatelliteAI — Disaster Damage Assessment System
+
+> **Status: FULLY RUNNING** at http://localhost:8000
+
+## Live Demo Screenshot
+
+![SatelliteAI Dashboard with zone popup](/C:/Users/Asus/.gemini/antigravity/brain/56fa9d4f-842f-44ec-a394-4d5a010dc091/.system_generated/click_feedback/click_feedback_1776496736159.png)
+
+> The system ran the demo in **9.45 seconds**, classified 16 zones over Kerala, India, showing map overlays, zone popups with damage breakdown, and the full rescue priority list.
+
+---
+
+## What Was Built
+
+### Full Pipeline (End-to-End)
+```
+Upload Satellite Image
+        ↓
+Preprocess (resize, normalize)
+        ↓
+Tile into 256×256 patches (32px overlap)
+        ↓
+UNet Semantic Segmentation (4 classes)
+        ↓
+Stitch tiles (weighted average)
+        ↓
+Morphological smoothing (scipy)
+        ↓
+Alpha-blend overlay image (base64 PNG)
+        ↓
+GeoJSON zone grid (4×4 = 16 zones)
+        ↓
+Severity scoring + Rescue priority ranking
+        ↓
+Interactive Leaflet map dashboard
+```
+
+### Segmentation Classes
+| Class | Label | Color |
+|-------|-------|-------|
+| 0 | Background | Dark navy |
+| 1 | Flood / Water | Dodger blue |
+| 2 | Damaged Buildings | Red |
+| 3 | Road Blockage | Orange |
+
+### Severity Formula
+```
+severity = 0.35 × flood% + 0.45 × damage% + 0.20 × road%
+HIGH ≥ 60% | MEDIUM ≥ 30% | LOW < 30%
+```
+
+---
+
+## Files Created (26 total)
+
+### Backend
+| File | Role |
+|------|------|
+| `backend/main.py` | FastAPI app + static serving |
+| `backend/routes/upload.py` | POST /api/upload |
+| `backend/routes/predict.py` | POST /api/predict + GET /api/sample |
+| `backend/services/preprocessing.py` | Image loading, resize, spectral analysis |
+| `backend/services/geospatial.py` | GeoJSON generation + rescue ranking |
+| `backend/services/postprocessing.py` | Mask smoothing, overlay, base64 encoding |
+
+### ML Models
+| File | Role |
+|------|------|
+| `models/segmentation_model.py` | Lightweight UNet (PyTorch) |
+| `models/inference.py` | Tiled inference engine |
+
+### Utilities
+| File | Role |
+|------|------|
+| `utils/tiling.py` | 256×256 patch splitting & weighted stitching |
+| `utils/normalization.py` | Percentile norm, NDVI, NDWI, NDBI |
+
+### Frontend
+| File | Role |
+|------|------|
+| `frontend/index.html` | Dashboard shell |
+| `frontend/style.css` | Full dark-mode design system |
+| `frontend/app.js` | Leaflet map, API calls, UI logic |
+
+### Data & Scripts
+| File | Role |
+|------|------|
+| `data/generate_sample.py` | Synthetic satellite image generator |
+| `start.bat` / `start.sh` | One-click launchers |
+| `requirements.txt` | Python dependencies |
+| `README.md` | Full documentation |
+
+---
+
+## UI Capabilities
+
+- **3-panel layout** — Upload/config left, Leaflet map center, Priority list right
+- **Drag-and-drop upload** — PNG, JPEG, GeoTIFF
+- **Region presets** — Kerala (India), Turkey, Myanmar with auto-coord fill
+- **Map modes** — Satellite / Street / Overlay (Esri tiles)
+- **Layer toggle** — Flood / Damage / Roads independently togglable
+- **Zone popups** — Click map zone → severity score, damage breakdown, coords
+- **Zone detail panel** — Click priority item → detailed metrics
+- **Spectral stats bar** — Water index, damage index, vegetation, luminance, inference time
+- **Export** — GeoJSON, segmentation mask PNG, priority report TXT
+- **Keyboard shortcuts** — `D` = demo, `U` = upload
+
+---
+
+## How to Use Real Data
+
+1. **Download Sentinel-2** from [Copernicus Hub](https://scihub.copernicus.eu) (Level-2A)
+2. Export B4/B3/B2 as GeoTIFF
+3. Upload via the dashboard
+4. Set bounding box coordinates in the Analysis Config panel
+5. Export resulting GeoJSON for use in QGIS, ArcGIS, etc.
+
+## How to Add Pretrained Weights
+
+Place your trained `unet_disaster.pth` in `models/pretrained/` — the backend auto-loads it on startup.
+Without weights, random initialization is used (pipeline still runs, demonstrates the full architecture).
+
+---
+
+## API Reference
+
+| Endpoint | Method | Description |
+|----------|--------|-------------|
+| `/` | GET | Dashboard |
+| `/api/health` | GET | Health check |
+| `/api/sample` | GET | Run demo analysis |
+| `/api/predict` | POST | Full pipeline with uploaded image |
+| `/api/docs` | GET | Swagger UI |
+
